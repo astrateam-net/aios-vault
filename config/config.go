@@ -149,7 +149,7 @@ func DefaultConfigPath() string {
 	if env := strings.TrimSpace(os.Getenv("AIOS_VAULT_CONFIG")); env != "" {
 		return env
 	}
-	return filepath.Join(xdg.ConfigHome, "aios-vault", "config.yaml")
+	return filepath.Join(defaultConfigHome(), "aios-vault", "config.yaml")
 }
 
 // DefaultWrapperDir returns the platform-appropriate directory for installed
@@ -160,9 +160,45 @@ func DefaultWrapperDir() string {
 	}
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
-		return filepath.Join(xdg.DataHome, "aios-vault", "bin")
+		return filepath.Join(defaultDataHome(), "aios-vault", "bin")
 	}
 	return filepath.Join(home, ".local", "bin")
+}
+
+func defaultConfigHome() string {
+	if env := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")); env != "" {
+		return env
+	}
+	if runtime.GOOS != "windows" {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			return filepath.Join(home, ".config")
+		}
+	}
+	return xdg.ConfigHome
+}
+
+func defaultDataHome() string {
+	if env := strings.TrimSpace(os.Getenv("XDG_DATA_HOME")); env != "" {
+		return env
+	}
+	if runtime.GOOS != "windows" {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			return filepath.Join(home, ".local", "share")
+		}
+	}
+	return xdg.DataHome
+}
+
+func defaultStateHome() string {
+	if env := strings.TrimSpace(os.Getenv("XDG_STATE_HOME")); env != "" {
+		return env
+	}
+	if runtime.GOOS != "windows" {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			return filepath.Join(home, ".local", "state")
+		}
+	}
+	return xdg.StateHome
 }
 
 // Load reads, parses, normalizes, and validates the configuration at path.
@@ -210,10 +246,10 @@ func (c *Config) Normalize() {
 		c.WrapperDir = DefaultWrapperDir()
 	}
 	if c.DataDir == "" {
-		c.DataDir = filepath.Join(xdg.DataHome, "aios-vault")
+		c.DataDir = filepath.Join(defaultDataHome(), "aios-vault")
 	}
 	if c.StateDir == "" {
-		c.StateDir = filepath.Join(xdg.StateHome, "aios-vault")
+		c.StateDir = filepath.Join(defaultStateHome(), "aios-vault")
 	}
 	c.WrapperDir = expandHome(c.WrapperDir)
 	c.DataDir = expandHome(c.DataDir)
