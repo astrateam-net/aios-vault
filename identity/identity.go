@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"text/template"
 
 	"go.yaml.in/yaml/v3"
@@ -64,15 +65,16 @@ type GitGenerator struct{}
 func (GitGenerator) Name() string { return "git" }
 
 type gitConfigData struct {
-	GitName          string
-	GitEmail         string
-	SigningKey       string
-	GitLabHost       string
-	GitLabSSHHosts   []string
-	GitHubHost       string
-	GitHubOrgs       []gitHubOrgEntry
-	GitHubConfigPath string
-	IncludePatterns  []string
+	GitName            string
+	GitEmail           string
+	SigningKey         string
+	AllowedSignersFile string
+	GitLabHost         string
+	GitLabSSHHosts     []string
+	GitHubHost         string
+	GitHubOrgs         []gitHubOrgEntry
+	GitHubConfigPath   string
+	IncludePatterns    []string
 }
 
 type gitHubOrgEntry struct {
@@ -93,6 +95,10 @@ var gitConfigTmpl = template.Must(template.New("gitconfig").Parse(`[user]
 	signingkey = {{.SigningKey}}
 [gpg]
 	format = ssh
+{{- if .AllowedSignersFile}}
+[gpg "ssh"]
+	allowedSignersFile = {{.AllowedSignersFile}}
+{{- end}}
 [commit]
 	gpgsign = true
 [tag]
@@ -145,6 +151,17 @@ func (GitGenerator) Generate(cfg *config.Config, agentName string, agent *config
 
 	if keyFile := cfg.EffectiveSigningKeyFile(agentName); keyFile != "" {
 		data.SigningKey = filepath.ToSlash(keyFile)
+		if pubBytes, err := os.ReadFile(keyFile + ".pub"); err == nil { //nolint:gosec // configured public key path
+			pub := strings.TrimSpace(string(pubBytes))
+			if pub != "" {
+				signersPath := filepath.Join(identDir, "allowed_signers")
+				line := agent.GitEmail + " " + pub + "\n"
+				if err := os.WriteFile(signersPath, []byte(line), 0o600); err != nil { //nolint:gosec // path is inside configured identDir
+					return fmt.Errorf("write %s: %w", signersPath, err)
+				}
+				data.AllowedSignersFile = filepath.ToSlash(signersPath)
+			}
+		}
 	}
 	if cfg.GitLab.Host != "" {
 		data.GitLabSSHHosts = append(data.GitLabSSHHosts, cfg.GitLab.Host)

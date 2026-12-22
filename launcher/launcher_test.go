@@ -87,7 +87,9 @@ func TestLaunchAgentWrapsThroughInfisical(t *testing.T) {
 		Config:   cfg,
 		Tokens:   tokens,
 		Executor: exec,
-		Environ:  func() []string { return []string{"PATH=/usr/bin"} },
+		Environ: func() []string {
+			return []string{"PATH=/usr/bin", "SSH_AUTH_SOCK=/tmp/1password.sock", "GPG_AGENT_INFO=/tmp/gpg"}
+		},
 	}
 
 	if err := l.LaunchAgent(context.Background(), "claude", []string{"--model", "opus"}); err != nil {
@@ -116,6 +118,12 @@ func TestLaunchAgentWrapsThroughInfisical(t *testing.T) {
 	}
 
 	envMap := parseEnv(exec.env)
+	if _, leaked := envMap["SSH_AUTH_SOCK"]; leaked {
+		t.Fatalf("SSH_AUTH_SOCK must be scrubbed inside wrapped agent")
+	}
+	if _, leaked := envMap["GPG_AGENT_INFO"]; leaked {
+		t.Fatalf("GPG_AGENT_INFO must be scrubbed inside wrapped agent")
+	}
 	if envMap["INFISICAL_AGENT_VAULT_SESSION_TOKEN"] != "agv_secret_token_123" {
 		t.Fatalf("missing session token in env")
 	}

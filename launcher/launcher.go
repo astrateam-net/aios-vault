@@ -118,6 +118,11 @@ func (l *Launcher) buildAgentEnv(base []string, agentName string, agent *config.
 	ghDir := filepath.Join(identDir, "gh")
 
 	env := slices.Clone(base)
+	// Strip host SSH/GPG agent sockets so wrapped agents cannot silently use the
+	// user's personal SSH agent (e.g. 1Password) instead of their own identity.
+	for _, k := range []string{"SSH_AUTH_SOCK", "SSH_AGENT_PID", "GPG_AGENT_INFO"} {
+		env = envUnset(env, k)
+	}
 	env = envSet(env, EnvWrapped, agentName)
 	env = envSet(env, EnvLegacyWrapped, agentName)
 	env = envSet(env, "GIT_CONFIG_GLOBAL", gitconfigPath)
@@ -278,6 +283,18 @@ func envSet(env []string, key, value string) []string {
 		}
 	}
 	return append(env, kv)
+}
+
+func envUnset(env []string, key string) []string {
+	out := env[:0]
+	for _, entry := range env {
+		k, _, ok := strings.Cut(entry, "=")
+		if ok && sameEnvKey(k, key) {
+			continue
+		}
+		out = append(out, entry)
+	}
+	return out
 }
 
 func sameEnvKey(a, b string) bool {
